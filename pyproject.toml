@@ -17,9 +17,10 @@ abaqus-control-doctor = "abaqus_mcp_bridge.cli:doctor_main"
 abaqus-control-setup = "abaqus_mcp_bridge.cli:setup_main"
 
 [project.urls]
-Homepage = "https://github.com/Whfkl/Abaqus-Control-MCP"
-Issues = "https://github.com/Whfkl/Abaqus-Control-MCP/issues"
-Source = "https://github.com/Whfkl/Abaqus-Control-MCP"
+Homepage = "https://github.com/hp283260133-bit/Abaqus-Control-MCP-abaqus2021"
+Issues = "https://github.com/hp283260133-bit/Abaqus-Control-MCP-abaqus2021/issues"
+Source = "https://github.com/hp283260133-bit/Abaqus-Control-MCP-abaqus2021"
+Upstream = "https://github.com/Whfkl/Abaqus-Control-MCP"
 
 [build-system]
 requires = ["hatchling"]
