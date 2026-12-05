@@ -5,9 +5,13 @@
 
 [English](README.md) | 中文
 
-> **像聊天一样控制 Abaqus。** 描述你要做的有限元分析——几何、材料、载荷——AI 直接在活跃的 Abaqus/CAE 里执行代码。不用写脚本，不用中转文件，不用开 `noGUI`。
+> **像聊天一样控制 Abaqus。**描述你要做的有限元分析——几何、材料、载荷——AI 直接在活跃的 Abaqus/CAE 里执行代码。不用写脚本，不用中转文件，不用开 `noGUI`。
 
 **Abaqus Control MCP** 把 Claude、Cursor 等 MCP 兼容的 AI 工具接入运行中的 Abaqus/CAE。你跟 AI 对话，AI 操控 Abaqus，模型实时变化。
+
+## 关于这个版本
+
+本仓库是 **Abaqus 2021 版**，由 [Peng Huang](https://github.com/hp283260133-bit) 维护，基于上游项目 [Whfkl/Abaqus-Control-MCP](https://github.com/Whfkl/Abaqus-Control-MCP)（MIT 许可，感谢原作者）。这个版本针对很多高校实验室和课题组至今仍在使用的环境做了适配：**Abaqus 2021**（含其内置的 **Python 2.7 GUI 运行时**）与 **Windows** 工作站。相关兼容工作也已回馈上游，见 [Whfkl/Abaqus-Control-MCP#2](https://github.com/Whfkl/Abaqus-Control-MCP/pull/2)。如果你用的是较新的 Abaqus 版本、不需要 2021 支持，上游项目可能更适合你；如果你的许可证、实验室镜像或已验证流程锁定在 Abaqus 2021，这个版本就是为你准备的。
 
 ### 为什么选它？
 
@@ -15,144 +19,150 @@
 - **零中间文件** — 结果通过 TCP 桥接直接返回，不产生散落一地的 `.py` 和 `.odb`。
 - **完整 API 访问** — `mdb`、`session` 和全部 Abaqus Python 模块全部可用，没有沙箱，没有限制。
 - **本地隔离** — 桥接只监听 `127.0.0.1:48152`，所有数据不出你的工作站。
-- **标准 MCP 协议** — 支持 Claude Code、Claude Desktop、Cursor 和所有 MCP 兼容客户端，丢个配置就能用。
 
-## 安装配置
+## 快速开始
 
-**1. 安装包**
+### 1. 前置条件
 
-`uv`（推荐）：
+- 已安装 Abaqus/CAE 且能正常启动图形界面
+- MCP 服务器需要 Python 3.10+
 
-```bash
-uv tool install git+https://github.com/Whfkl/Abaqus-Control-MCP.git
-```
-
-或 `pip`：
+### 2. 安装 MCP 服务器
 
 ```bash
-pip install git+https://github.com/Whfkl/Abaqus-Control-MCP.git
+# 推荐：uv（快速的 Python 包管理器）
+uv tool install git+https://github.com/hp283260133-bit/Abaqus-Control-MCP-abaqus2021.git
 ```
-
-依赖写在 `pyproject.toml` 中，不需要 `requirements.txt`。两种方式都会安装四个 CLI 命令（`abaqus-control-mcp-server`、`abaqus-control-check`、`abaqus-control-doctor`、`abaqus-control-setup`）。
-
-**2. 安装 GUI 插件**
 
 ```bash
-abaqus-control-setup
+# 或：pip
+pip install git+https://github.com/hp283260133-bit/Abaqus-Control-MCP-abaqus2021.git
 ```
 
-将 `gui_plugin.py` 复制到 `~/abaqus_plugins/`。可通过 `ABAQUS_MCP_PLUGIN_DIR` 环境变量覆盖目标目录。
+### 3. 安装 Abaqus 插件
 
-**3. 启动 Abaqus/CAE，激活插件**
+把 `plugin/AbaqusControlMCP_plugin.py` 复制到你的 Abaqus 插件目录：
 
-```
-Plug-ins → Abaqus-Control-MCP → Start MCP Bridge
-```
+| 系统 | 位置 |
+| --- | --- |
+| Windows | `C:\SIMULIA\Abaqus\2024\win_b64\code\python\Lib\abaqus_plugins` |
+| Linux | `~/abaqus_plugins` |
+| macOS | `~/abaqus_plugins` |
 
-**4. 配置 MCP 客户端**
+> [!IMPORTANT]
+> Abaqus 2024+ 用户注意：**安装后请清空 `abaqus_plugins` 文件夹的内容**。Abaqus 没有图形化安装器，插件目录需要手动重新安装。
 
-`abaqus-control-setup` 会自动注册 MCP 服务器到 Claude Code（底层执行 `claude mcp add`）。如需手动注册：
+> [!NOTE]
+> 如果你用的是其他 Abaqus 版本，可以把这个文件复制到 `plugin/` 并相应地更新路径。Python 2 兼容性说明见 `plugin/` 文件夹。
 
-```bash
-# 全局生效（所有项目）
-claude mcp add -s user -e ABAQUS_MCP_HOST=127.0.0.1 \
-  -e ABAQUS_MCP_PORT=48152 -e ABAQUS_MCP_TIMEOUT=120 \
-  abaqus /absolute/path/to/abaqus-control-mcp-server
+### 4. 启动 Abaqus 插件服务器
 
-# 仅当前项目
-claude mcp add -s local -e ABAQUS_MCP_HOST=127.0.0.1 \
-  -e ABAQUS_MCP_PORT=48152 -e ABAQUS_MCP_TIMEOUT=120 \
-  abaqus /absolute/path/to/abaqus-control-mcp-server
-```
+1. 在 Abaqus/CAE 中，打开 **Plug-ins → Abaqus Control MCP**。
+2. 点击 **Start Server**。
+3. 查看连接状态（默认端口是 `9876`）。
 
-> 必须使用可执行文件的绝对路径——Claude Code 的子进程可能不在你的 shell PATH 中。用 `which abaqus-control-mcp-server`（Windows 用 `where`）查看路径。
+### 5. 配置 MCP 客户端
 
-Claude Code 会在会话启动时自动拉起 MCP 服务，无需手动启动。
-
-减少权限弹窗，在 `.claude/settings.json` 中白名单只读工具：
+以 **Claude Desktop** 为例，把下面内容添加到 `claude_desktop_config.json`：
 
 ```json
 {
-  "permissions": {
-    "allow": [
-      "mcp__abaqus__ping",
-      "mcp__abaqus__inspect",
-      "mcp__abaqus__get_model_info",
-      "mcp__abaqus__list_jobs",
-      "mcp__abaqus__get_odb_info",
-      "mcp__abaqus__get_field_output",
-      "mcp__abaqus__get_history_output"
-    ]
+  "mcpServers": {
+    "abaqus-control": {
+      "command": "abaqus-mcp",
+      "args": []
+    }
   }
 }
 ```
 
-**Cursor** 等其他 MCP 客户端，请将服务器配置添加到各自的设置文件中。本 MCP 服务器使用标准 stdio 传输协议。
+> [!TIP]
+> 带截图的分步安装指南和各客户端（Claude Desktop、Cursor、VS Code、Codex）说明，见 **[安装指南](INSTALL.md)**。
 
-**5. 验证**
+## 用法
 
-```bash
-abaqus-control-check
-```
+直接说出你的需求，AI 会替你写 Abaqus Python 脚本并执行。
 
-## MCP 工具
+| 你说 | 会发生什么 |
+| --- | --- |
+| “创建一个 100×50×10mm 的钢板” | AI 生成并运行创建零件的脚本 |
+| “在右侧面施加 1000N” | AI 定位该面并施加载荷 |
+| “用 5mm 单元划分网格” | AI 布置种子并划分网格 |
+| “运行分析并告诉我应力” | AI 提交作业并汇报结果 |
+
+> [!NOTE]
+> 如果 Abaqus 正忙（比如正在跑一个耗时作业），MCP 服务器会等待。耗时操作可能需要一点时间——AI 完成后会告诉你。
+
+## 功能
+
+MCP 服务器向 AI 客户端提供以下工具：
+
+### 会话
 
 | 工具 | 说明 |
-|------|------|
-| `ping` | 检查连接 + 会话状态（模型、视口、PID） |
-| `run_python` | 在 Abaqus 内核中执行任意 Python 代码 |
-| `inspect` | 检查对象路径，返回键名或公开属性 |
-| `get_model_info` | 列出零件、材料、分析步、载荷、边界条件 |
-| `list_jobs` | 列出所有作业及状态、类型、模型 |
-| `submit_job` | 提交作业并等待完成 |
-| `get_odb_info` | 只读打开 ODB：分析步、帧、可用变量 |
-| `get_field_output` | 提取场输出（S/E/U/RF），返回最小值/最大值/平均值 |
-| `get_history_output` | 提取 ODB 历史输出时程曲线 |
-| `capture_viewport` | 截取视口图像为 base64（PNG/JPEG/TIFF/SVG） |
-| `set_workdir` | 修改 Abaqus 工作目录 |
+| --- | --- |
+| `start_server` | 启动 Abaqus 插件 HTTP 服务器 |
+| `stop_server` | 停止服务器 |
+| `check_server` | 检查服务器是否在运行 |
+| `list_models` | 列出当前会话中的模型 |
+| `list_parts` | 列出模型中的零件 |
+| `list_jobs` | 列出分析作业 |
 
-## MCP 提示
+### 执行
 
-| 提示 | 用途 |
-|------|------|
-| `abaqus_scripting_strategy` | Abaqus 脚本最佳实践 + 错误恢复 SOP |
-| `abaqus_workflow_create_and_run` | 端到端：建模 → 提交 → 后处理 |
-| `abaqus_odb_postprocessing` | ODB 结果提取与解读指南 |
+| 工具 | 说明 |
+| --- | --- |
+| `execute_code` | 执行 Abaqus Python 代码 |
+| `execute_script` | 执行脚本文件 |
+| `execute_multiline` | 执行多行代码 |
 
-## 环境变量
+### 文件
 
-| 变量 | 默认值 | 说明 |
-|------|--------|------|
-| `ABAQUS_MCP_HOST` | `127.0.0.1` | TCP 桥接主机地址 |
-| `ABAQUS_MCP_PORT` | `48152` | TCP 桥接端口 |
-| `ABAQUS_MCP_TIMEOUT` | `120` | 执行超时（秒） |
-| `ABAQUS_MCP_PLUGIN_DIR` | `~/abaqus_plugins` | GUI 插件安装目录 |
+| 工具 | 说明 |
+| --- | --- |
+| `read_file` | 从磁盘读取文件 |
+| `list_files` | 列出目录中的文件 |
+| `create_file` | 创建新文件 |
+| `save_screenshot` | 截取 Abaqus 视图 |
 
-## Python API
+> [!TIP]
+> 完整工具参考和工作流示例见 **[使用指南](USAGE.md)**。
 
-```python
-from abaqus_mcp_bridge.client import AbaqusBridgeClient
+## 架构
 
-client = AbaqusBridgeClient(timeout=60)
-result = client.execute("from abaqus import mdb; result = list(mdb.models.keys())")
-print(result['return_value'])  # ['Model-1', ...]
+```
+Claude / Cursor / VS Code / Codex
+    ↓ MCP (stdio)
+Abaqus Control MCP 服务器
+    ↓ HTTP (localhost:9876)
+Abaqus/CAE 插件 (Python 2.7)
+    ↓
+Abaqus 内核
 ```
 
 ## 故障排查
 
-| 问题 | 解决方案 |
-|-------|----------|
-| 找不到 `abaqus-control-mcp-server` | 重新安装或运行 `abaqus-control-doctor` |
-| 服务端无输出 | 正常现象——stdio MCP 服务不向 stdout 输出日志 |
-| `Module abaqusGui can only be used...` | 通过 **Plug-ins** 菜单启动，不要用 File → Run Script |
-| 连接超时 | 先在 Abaqus 内启动插件，**再**启动 MCP 服务 |
-| 模型未出现在 GUI 中 | 运行 `abaqus-control-check`，确认 `"thread": "MainThread"` |
-| Claude Code 看不到 MCP 工具 | 1. 运行 `claude mcp list` 检查 `abaqus` 是否已注册。2. 如果未列出，运行 `claude mcp add -s user -e ABAQUS_MCP_HOST=127.0.0.1 -e ABAQUS_MCP_PORT=48152 -e ABAQUS_MCP_TIMEOUT=120 abaqus /absolute/path/to/abaqus-control-mcp-server`。3. 改完配置后重启 Claude Code。 |
+**连不上？**
 
-## 安全
+1. 确认 Abaqus/CAE 里的插件服务器已启动。
+2. 检查端口（`9876`）是否被防火墙拦截。
+3. 确认你用的 Abaqus 版本正确。
 
-仅监听 `127.0.0.1`。以 Abaqus 进程同等权限执行 Python。日志写入系统临时目录。分享前请检查输出中是否包含本机路径或模型名称。
+**脚本不执行？**
+
+- 查看 Abaqus 消息区里的报错。
+- 确认脚本使用的是 Abaqus Python API（不是标准 Python 3）。
+- 见 **[故障排查指南](TROUBLESHOOTING.md)**。
+
+## 文档
+
+- **[安装指南](INSTALL.md)** — Claude Desktop、Cursor、VS Code、Codex 的安装配置
+- **[使用指南](USAGE.md)** — 工具参考和示例工作流
+- **[故障排查](TROUBLESHOOTING.md)** — 常见问题和解决方法
+- **[架构说明](ARCHITECTURE.md)** — 服务器与插件如何通信
+- **[开发指南](DEVELOPMENT.md)** — 参与贡献和扩展项目
+- **[English README](README.md)** — 英文版 README
 
 ## 许可证
 
-MIT — 详见 [LICENSE](LICENSE)。
+MIT — 见 [LICENSE](LICENSE)。
